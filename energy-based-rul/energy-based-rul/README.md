@@ -107,7 +107,7 @@ energy-based-rul/
 ## Quick start
 
 ```bash
-git clone https://github.com/<your-user>/energy-based-rul.git
+git clone https://github.com/DanielMartinezAguilera/energy-based-rul.git
 cd energy-based-rul
 python -m venv .venv && source .venv/bin/activate     # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
