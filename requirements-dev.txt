@@ -1,5 +1,6 @@
 # Development: API + tests + linter.
 -r requirements-api.txt
+-r requirements-data.txt
 pytest==9.1.1
 httpx2==2.13.1
 ruff==0.17.6

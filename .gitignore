@@ -1,5 +1,6 @@
 # Data (downloaded with scripts/download_data.py, not redistributed)
 data/CMaps/
+data/N-CMAPSS/
 # Generated outputs
 results/
 results_quick/

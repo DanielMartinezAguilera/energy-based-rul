@@ -1,0 +1,5 @@
+# Only to read the original N-CMAPSS files and their tables.
+-r requirements.txt
+h5py==3.16.0
+duckdb==2.0.1
+pyarrow==27.0.0
