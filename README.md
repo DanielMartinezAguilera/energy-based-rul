@@ -30,6 +30,7 @@ Published results use different protocols (capping, windows, normalisation), so 
 
 - **Early warning without labels.** The loss-of-convexity criterion, λ_min(H_F) ≤ 0 for 5 consecutive cycles, never sees the RUL. On the single-fault-mode subsets it fires in every training engine with a **median lead time of 73 cycles (FD001) and 63 cycles (FD002)**, with only 3 and 4 false alarms in the healthy phase.
 - **Honest ablation.** Paired Wilcoxon tests with Holm correction and bootstrap CIs show that most of the accuracy comes from the **per-engine reference and the healthy-state calibration**. A simple harmonic control (M = 0) stays within half a cycle of the hybrid model, and beats it on FD001. The distinctive value of the energy model is **physical interpretability**: degradation states, a stiffness spectrum and an unsupervised instability alarm.
+- **An interval, not only a number** (added after the thesis). Each prediction comes with a 90 % interval, calibrated by whole engines. On the test sets it contains the true RUL of **93 to 95 % of the engines** ([details](#prediction-intervals)).
 - **Exact training.** The partition function, log-likelihood and gradient are computed exactly by block enumeration of the 2^M latent states (up to M = 20). This makes it possible to measure the bias of Contrastive Divergence: CD-1, CD-10 and PCD-1 never reach the exact maximum-likelihood solution.
 - **Two fault modes, two branches.** In FD003/FD004 the healthy state sits close to a branching point between fault modes. The curvature reveals that structure.
 
@@ -76,6 +77,35 @@ C-MAPSS sensors ──► regime identification ──► healthy-state calibrat
 
 **Every equation is verified numerically** on each subset before it is used: gradient and Hessian against finite differences, partition function against numerical integration, block against direct enumeration, exact NLL gradient, fluctuation-response relation, spectral bound and exact sampler. The results are in `results/FD00X/03_equation_checks.json`.
 
+## Prediction intervals
+
+*Added after the thesis. The predicted RUL does not change.*
+
+"40 cycles left" is hard to act on without knowing whether that means 35 to 45 or 10 to 70. The model therefore also returns a lower and an upper limit, built from the errors it makes on engines it has not seen:
+
+1. **Honest errors.** The training engines are split into five groups. Each group is predicted by a model trained on the other four.
+2. **One engine, one vote.** Consecutive cycles of an engine have almost the same error, so they are not independent evidence. Every engine weighs the same, however long it lived ([hierarchical conformal prediction](https://arxiv.org/abs/2306.06342)).
+3. **Limits by band.** The errors are small close to failure and large in mid-life, so the limits are computed separately for each band of predicted RUL.
+
+<p align="center"><img src="figures/rul_intervals.png" width="95%"><br>
+<em>Left: 90 % interval of each FD001 test engine. Right: share of test engines inside their interval.</em></p>
+
+| Test set (hybrid model, seed 0) | FD001 | FD002 | FD003 | FD004 |
+|---|---|---|---|---|
+| Engines inside the 90 % interval | 94 / 100 | 240 / 259 | 93 / 100 | 235 / 248 |
+| Coverage (95 % CI) | 94 % (88–97) | 93 % (89–95) | 93 % (86–97) | 95 % (91–97) |
+| Mean width (cycles) | 34.3 | 35.8 | 32.3 | 37.5 |
+| Mean width, harmonic control (M = 0) | 39.1 | 36.8 | 34.6 | 38.3 |
+
+- **The method was chosen on the training engines only.** Limits by band had the best interval score in cross-validation: 9 % better than one constant width. Conformalized quantile regression was 10 % worse than the constant width.
+- **The width follows the risk.** For engines with less than 25 cycles left the interval is 15 to 23 cycles wide; with 75 to 100 cycles left, 43 to 51.
+- **Weakest zone: 75 to 100 cycles left.** There the interval holds for 115 of 130 engines (88 %), and 9 of them had fewer cycles left than the lower limit. Over all the test engines this dangerous miss happens in 21 of 707 (3 %).
+- **The energy model is not clearly better here either.** Its intervals are 2 to 12 % narrower than those of the harmonic control at a similar coverage, but on FD001 the control has the better interval score on test.
+
+**What the 90 % means.** It is an average over engines like the ones in training. It is not a promise for one given engine or for a new failure mode. It is also approximate: the final model is refitted on all the training engines, and the calibration assumes that an engine can be observed at any cycle after the first quarter of its life. An upper limit of 125 means "125 cycles or more", because the RUL is capped there.
+
+`python scripts/evaluate_intervals.py` reproduces the tables (`reference_results/intervals_*.csv`) and the figure.
+
 ## Repository structure
 
 ```
@@ -91,13 +121,14 @@ energy-based-rul/
 │   ├── pipeline.py        # full study of one subset
 │   ├── report.py          # global summary and self-contained HTML report
 │   └── cli.py             # command-line interface
-├── src/rul_service/       # production layer: frozen calibration, model bundle, predictor, FastAPI app
+├── src/rul_service/       # production layer: frozen calibration, prediction intervals, predictor, FastAPI app
 ├── models/FD001/          # frozen model served by the API (versioned, with checksums)
 ├── examples/              # three FD001 test engines as ready-to-send API requests
 ├── tests/                 # pytest: parity with the thesis, causality, API contract
 ├── scripts/
 │   ├── download_data.py         # fetches C-MAPSS into data/CMaps/
 │   ├── export_model.py          # trains once and freezes the model for the API
+│   ├── evaluate_intervals.py    # coverage and width of the prediction intervals
 │   ├── smoke_test.py            # checks a running API with a real prediction
 │   ├── reproduce.py             # runs the whole study (no install needed)
 │   └── supplementary_analyses.py
@@ -161,7 +192,7 @@ uvicorn rul_service.api:app --app-dir src
 |---|---|
 | `GET /health` | liveness check and model version |
 | `GET /model/info` | sensors, GB-RBM and regressor settings, test metrics, library versions |
-| `POST /predict` | whole sensor history of one engine → RUL, Health Indicator, λ_min and instability alarm (optionally per cycle) |
+| `POST /predict` | whole sensor history of one engine → RUL with its 90 % interval, Health Indicator, λ_min and instability alarm (optionally per cycle) |
 
 **With Docker**, nothing else needs to be installed:
 

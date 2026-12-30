@@ -24,6 +24,7 @@ def test_model_info(client):
     assert info["dataset"] == "FD001"
     assert info["min_cycles"] == 10
     assert len(info["sensors"]) == 14
+    assert info["intervals"]["level"] == pytest.approx(0.9)
 
 
 def test_predict(client, thesis_predictions):
@@ -33,6 +34,8 @@ def test_predict(client, thesis_predictions):
     out = r.json()
     assert out["engine_id"] == "FD001-test-031"
     assert out["rul"] == pytest.approx(thesis_predictions.loc[31, "rul_pred"])
+    assert out["rul_low"] <= out["rul"] <= out["rul_high"]
+    assert out["interval_level"] == pytest.approx(0.9)
     assert out["alarm"] is True
     assert out["trajectory"] is None
     assert "X-Process-Time-ms" in r.headers
@@ -42,7 +45,7 @@ def test_predict_with_trajectory(client):
     body = load_example(1) | {"include_trajectory": True}
     out = client.post("/predict", json=body).json()
     assert len(out["trajectory"]) == 31
-    assert out["trajectory"][-1]["rul"] == out["rul"]
+    assert all(out["trajectory"][-1][k] == out[k] for k in ("rul", "rul_low", "rul_high"))
 
 
 def test_unused_sensors_are_optional(client, bundle):

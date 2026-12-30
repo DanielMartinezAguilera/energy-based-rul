@@ -34,16 +34,22 @@ class InvalidHistoryError(ValueError):
 @dataclass
 class Prediction:
     rul: float  # predicted RUL at the last cycle (cycles, capped at RUL_MAX)
+    rul_low: float  # limits of the prediction interval at the last cycle
+    rul_high: float  # RUL_MAX here means "RUL_MAX cycles or more"
+    interval_level: float  # requested coverage, e.g. 0.9
     last_cycle: int
     health_indicator: float  # HI = F(v_t) - F(v_0) at the last cycle
     lambda_min: float  # minimum curvature of the free energy at the last cycle
     alarm: bool  # loss-of-convexity alarm fired at some cycle
     alarm_cycle: int | None
-    trajectory: pd.DataFrame  # per cycle: cycle, rul, health_indicator, lambda_min
+    trajectory: pd.DataFrame  # per cycle: cycle, rul, rul_low, rul_high, health_indicator, lambda_min
 
     def as_dict(self, include_trajectory: bool = True) -> dict:
         d = {
             "rul": self.rul,
+            "rul_low": self.rul_low,
+            "rul_high": self.rul_high,
+            "interval_level": self.interval_level,
             "last_cycle": self.last_cycle,
             "health_indicator": self.health_indicator,
             "lambda_min": self.lambda_min,
@@ -104,12 +110,15 @@ class Predictor:
         phys = physical_quantities(b.rbm, state)
         feat, groups = build_features(df, S, phys, b.rbm, self.n0, self.span)
         rul = np.clip(b.regressor.predict(feat[columns_for(groups, "hybrid")]), 0, self.rul_max)
+        rul_low, rul_high = b.intervals.predict(rul)
         alarm = instability_alarms(feat, self.persistence).iloc[0]
 
         trajectory = pd.DataFrame(
             {
                 "cycle": feat["cycle"].astype(int),
                 "rul": rul,
+                "rul_low": rul_low,
+                "rul_high": rul_high,
                 "health_indicator": feat["HI"],
                 "lambda_min": feat["lambda_min"],
             }
@@ -117,6 +126,9 @@ class Predictor:
         last = trajectory.iloc[-1]
         return Prediction(
             rul=float(last["rul"]),
+            rul_low=float(last["rul_low"]),
+            rul_high=float(last["rul_high"]),
+            interval_level=b.intervals.level,
             last_cycle=int(last["cycle"]),
             health_indicator=float(last["health_indicator"]),
             lambda_min=float(last["lambda_min"]),

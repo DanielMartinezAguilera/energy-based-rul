@@ -8,5 +8,8 @@ Outputs of the full reference run (all four subsets, 5 seeds), used to check rep
 | `metrics_all_seeds.csv` | the same metrics for every seed |
 | `supplementary_persistence.csv` | sensitivity of the instability alarm to the persistence P (`scripts/supplementary_analyses.py`) |
 | `supplementary_branches.csv` | initial convexity vs. degradation branch, Fisher's exact test (`scripts/supplementary_analyses.py`) |
+| `intervals_train_cv.csv` | 90 % RUL intervals, cross-validated on train: coverage, width and interval score of each method (`scripts/evaluate_intervals.py`) |
+| `intervals_test.csv` | the same on the official test sets, with a 95 % confidence interval for the coverage |
+| `intervals_test_by_true_rul.csv` | test coverage by band of true RUL; `late` counts engines that had fewer cycles left than the lower limit |
 
 A fresh `python scripts/reproduce.py` with the versions in `requirements.txt` writes the same tables to `results/`.
