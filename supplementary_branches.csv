@@ -1,0 +1,5 @@
+subset,silhouette,cosine_centroids_FD001_signature,branch_nonHPC_convex,branch_nonHPC_nonconvex,branch_HPC_convex,branch_HPC_nonconvex,p_fisher,odds_ratio,nonconvex_at_start,alarms_healthy_phase,alarms_healthy_phase_in_nonconvex
+FD001,0.6227275436455514,"[0.912, 0.876]",35,1,63,1,1.0,0.5555555555555556,2,3,1
+FD002,0.6092169336318979,"[0.897, 0.858]",81,1,176,2,1.0,0.9204545454545454,3,4,2
+FD003,0.7267395293157509,"[0.099, 0.965]",39,5,35,21,0.005224099036795451,4.68,26,34,26
+FD004,0.6487019596997475,"[0.198, 0.964]",90,11,126,22,0.44774948680283844,1.4285714285714286,33,44,31

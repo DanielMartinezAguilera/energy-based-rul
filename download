@@ -1,0 +1,25 @@
+# Data (downloaded with scripts/download_data.py, not redistributed)
+data/CMaps/
+# Generated outputs
+results/
+results_quick/
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+.ipynb_checkpoints/
+# LaTeX build files
+thesis/latex/*.aux
+thesis/latex/*.log
+thesis/latex/*.out
+thesis/latex/*.toc
+thesis/latex/*.lof
+thesis/latex/*.lot
+thesis/latex/*.pdf
+# OS / editors
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

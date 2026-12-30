@@ -1,0 +1,4 @@
+# Production API = thesis dependencies + web server (pinned for reproducible builds).
+-r requirements.txt
+fastapi==0.165.2
+uvicorn==0.54.0
