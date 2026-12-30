@@ -1,5 +1,5 @@
 {
-  "method": "engine-grouped conformal calibration by band of predicted RUL",
+  "method": "unit-grouped conformal calibration by band of predicted RUL",
   "alpha": 0.1,
   "rul_max": 125.0,
   "edges": [
@@ -24,7 +24,7 @@
     26.353317647534766,
     18.867419911679747
   ],
-  "n_engines": [
+  "n_units": [
     100,
     100,
     100,

@@ -8,8 +8,8 @@ import pytest
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
-from rul_service.bundle import ModelBundle  # noqa: E402
-from rul_service.predictor import Predictor  # noqa: E402
+from rul_core.model import Model  # noqa: E402
+from rul_core.predictor import Predictor  # noqa: E402
 
 MODEL_DIR = ROOT / "models" / "FD001"
 DATA_DIR = ROOT / "data" / "CMaps"
@@ -30,13 +30,13 @@ def example_history(engine: int) -> pd.DataFrame:
 
 
 @pytest.fixture(scope="session")
-def bundle():
-    return ModelBundle.load(MODEL_DIR)
+def model():
+    return Model.load(MODEL_DIR)
 
 
 @pytest.fixture(scope="session")
-def predictor(bundle):
-    return Predictor(bundle)
+def predictor(model):
+    return Predictor(model)
 
 
 @pytest.fixture(scope="session")

@@ -1,26 +1,34 @@
 {
+  "features": [
+    "cycle",
+    "s2_delta",
+    "s3_delta",
+    "s4_delta",
+    "s7_delta",
+    "s8_delta",
+    "s9_delta",
+    "s11_delta",
+    "s12_delta",
+    "s13_delta",
+    "s14_delta",
+    "s15_delta",
+    "s17_delta",
+    "s20_delta",
+    "s21_delta",
+    "HI_conf",
+    "HI_lat",
+    "HI_slope",
+    "grad_norm",
+    "lambda_min",
+    "latent_var",
+    "rec_error",
+    "latent_dist"
+  ],
   "model_version": "fd001-seed0-20261206-pi90",
   "dataset": "FD001",
   "seed": 0,
   "created_utc": "2026-12-06T20:53:49+00:00",
-  "service_version": "0.2.0",
-  "sensors": [
-    "s2",
-    "s3",
-    "s4",
-    "s7",
-    "s8",
-    "s9",
-    "s11",
-    "s12",
-    "s13",
-    "s14",
-    "s15",
-    "s17",
-    "s20",
-    "s21"
-  ],
-  "n_regimes": 1,
+  "service_version": "0.3.0",
   "gbrbm": {
     "M": 8,
     "l2": 0.01,
@@ -34,31 +42,6 @@
   },
   "regressor": {
     "type": "HistGradientBoostingRegressor",
-    "features": [
-      "cycle",
-      "s2_delta",
-      "s3_delta",
-      "s4_delta",
-      "s7_delta",
-      "s8_delta",
-      "s9_delta",
-      "s11_delta",
-      "s12_delta",
-      "s13_delta",
-      "s14_delta",
-      "s15_delta",
-      "s17_delta",
-      "s20_delta",
-      "s21_delta",
-      "HI_conf",
-      "HI_lat",
-      "HI_slope",
-      "grad_norm",
-      "lambda_min",
-      "latent_var",
-      "rec_error",
-      "latent_dist"
-    ],
     "max_iter": 500,
     "max_leaf_nodes": 31,
     "l2_regularization": 1.0,
@@ -87,14 +70,6 @@
       }
     ]
   },
-  "settings": {
-    "HEALTHY_CYCLES": 30,
-    "REFERENCE_CYCLES": 10,
-    "SPAN_EWMA": 10,
-    "SLOPE_WINDOW": 20,
-    "ALARM_PERSISTENCE": 5,
-    "RUL_MAX": 125
-  },
   "test_metrics": {
     "capped": {
       "RMSE": 10.669776776516757,
@@ -111,10 +86,6 @@
     "n_engines": 100,
     "reference_rmse_thesis": 10.669776776516755
   },
-  "self_checks": {
-    "max_abs_error_whitening": 5.060605268170093e-10,
-    "max_abs_error_served_rul": 0.0
-  },
   "versions": {
     "python": "3.13.18",
     "numpy": "2.5.3",
@@ -122,14 +93,15 @@
     "scipy": "1.18.1",
     "scikit-learn": "1.9.1"
   },
+  "intervals": {
+    "level": 0.9,
+    "calibrated_on": "train, out-of-fold predictions grouped by unit"
+  },
   "sha256": {
+    "system.json": "898aca9ccfffbe36afa2eea180d5d052f5509392648a4b2ce6232dea1885ff82",
     "calibration.npz": "41152e718681a1ad884f71717375da3c075021fdeccab9608099511b8b3a7abc",
     "gbrbm.npz": "4bd2ad94ed327b0066b39ade32d3a56590539b02fba8ce91369902342a19c0e8",
     "regressor.joblib": "8eba50f1d14d227da4107315600d633883c608c2d00122fa31d27768b6b8c16d",
-    "intervals.json": "9cc4eb9ee127f1569e943f4799467c334e8d73f224b08685c76dff82ef56abcc"
-  },
-  "intervals": {
-    "level": 0.9,
-    "calibrated_on": "train, out-of-fold predictions grouped by engine"
+    "intervals.json": "f3ddf72b0870cdd98ad1e207e5080be287548491c3e8a4e71c2fa22d71a78742"
   }
 }

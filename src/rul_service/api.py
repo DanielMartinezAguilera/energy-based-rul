@@ -1,10 +1,11 @@
-"""REST API for the turbofan RUL model.
+"""REST API of the RUL model. The system it monitors is whatever the saved model says.
 
 Run locally:   uvicorn rul_service.api:app --reload      (from the src/ folder, or after pip install -e .)
 Docs:          http://127.0.0.1:8000/docs
 
 Configuration (environment variables):
-  MODEL_DIR   folder of the model bundle (default: <repo>/models/FD001)
+  MODEL_DIR   folder of the saved model (default: <repo>/models/FD001)
+  EXAMPLE     request shown in the docs (default: an FD001 test engine)
   LOG_LEVEL   INFO by default
 """
 
@@ -22,14 +23,15 @@ import pandas as pd
 from fastapi import Body, FastAPI, HTTPException, Request
 from fastapi.responses import RedirectResponse
 
+from rul_core.model import Model, ModelError
+from rul_core.predictor import InvalidHistoryError, Predictor
+
 from . import __version__
-from .bundle import BundleError, ModelBundle
-from .predictor import InvalidHistoryError, Predictor
 from .schemas import HealthResponse, ModelInfo, PredictRequest, PredictResponse
 
 ROOT = Path(__file__).resolve().parents[2]
 MODEL_DIR = Path(os.getenv("MODEL_DIR", ROOT / "models" / "FD001"))
-EXAMPLE = ROOT / "examples" / "fd001_test_engine_031.json"
+EXAMPLE = Path(os.getenv("EXAMPLE", ROOT / "examples" / "fd001_test_engine_031.json"))
 
 logging.basicConfig(level=os.getenv("LOG_LEVEL", "INFO"), format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 log = logging.getLogger("rul_service")
@@ -39,18 +41,18 @@ log = logging.getLogger("rul_service")
 async def lifespan(app: FastAPI):
     """Load the model ONCE when the server starts, not on every request."""
     try:
-        app.state.predictor = Predictor(ModelBundle.load(MODEL_DIR))
-    except BundleError:
+        app.state.predictor = Predictor(Model.load(MODEL_DIR))
+    except ModelError:
         log.exception("Could not load the model from %s", MODEL_DIR)
         app.state.predictor = None
     yield
 
 
 app = FastAPI(
-    title="Turbofan RUL API",
+    title="RUL API",
     version=__version__,
     description="Remaining useful life with a prediction interval, health indicator and early-warning alarm "
-    "for turbofan engines (NASA C-MAPSS FD001), served from the energy-based model of my Master's thesis "
+    "from the sensor history of one unit, served from the energy-based model of my Master's thesis "
     "(Gaussian-Bernoulli RBM + gradient boosting).",
     lifespan=lifespan,
 )
@@ -77,7 +79,7 @@ def _example() -> dict:
     if not EXAMPLE.exists():
         return {}
     body = json.loads(EXAMPLE.read_text(encoding="utf-8"))
-    return {"engine_31": {"summary": "FD001 test engine 31 (true RUL: 8 cycles)", "value": body}}
+    return {EXAMPLE.stem: {"summary": f"Example: {EXAMPLE.stem.replace('_', ' ')}", "value": body}}
 
 
 @app.get("/", include_in_schema=False)
@@ -92,7 +94,7 @@ def health():
     return HealthResponse(
         status="ok" if p else "degraded",
         model_loaded=p is not None,
-        model_version=p.bundle.metadata["model_version"] if p else None,
+        model_version=p.model.metadata["model_version"] if p else None,
     )
 
 
@@ -100,25 +102,27 @@ def health():
 def model_info():
     """Which model is being served, how it was trained and how well it does on the test set."""
     p = _predictor()
-    m = p.bundle.metadata
+    m, spec = p.model.metadata, p.spec
     return ModelInfo(
         model_version=m["model_version"],
-        dataset=m["dataset"],
-        created_utc=m["created_utc"],
-        sensors=m["sensors"],
-        min_cycles=p.n0,
-        rul_max=p.rul_max,
-        gbrbm=m["gbrbm"],
-        regressor={k: v for k, v in m["regressor"].items() if k != "cv_grid"},
-        intervals=p.bundle.intervals.summary(),
-        test_metrics=m["test_metrics"],
+        system=spec.name,
+        dataset=m.get("dataset"),
+        created_utc=m.get("created_utc"),
+        conditions=list(spec.conditions),
+        sensors=spec.sensors,
+        min_cycles=spec.reference_cycles,
+        rul_max=spec.rul_max,
+        gbrbm=m.get("gbrbm", {}),
+        regressor={k: v for k, v in m.get("regressor", {}).items() if k != "cv_grid"},
+        intervals=p.model.intervals.summary(),
+        test_metrics=m.get("test_metrics", {}),
         versions=m["versions"],
     )
 
 
 @app.post("/predict", response_model=PredictResponse, tags=["model"])
 def predict(request: Annotated[PredictRequest, Body(openapi_examples=_example())]):
-    """Predict the remaining useful life of ONE engine from its whole sensor history."""
+    """Predict the remaining useful life of ONE unit from its whole sensor history."""
     p = _predictor()
     history = pd.DataFrame([c.model_dump() for c in request.cycles])
     try:
@@ -127,6 +131,6 @@ def predict(request: Annotated[PredictRequest, Body(openapi_examples=_example())
         raise HTTPException(status_code=422, detail=str(e)) from e
     return PredictResponse(
         engine_id=request.engine_id,
-        model_version=p.bundle.metadata["model_version"],
+        model_version=p.model.metadata["model_version"],
         **result.as_dict(include_trajectory=request.include_trajectory),
     )

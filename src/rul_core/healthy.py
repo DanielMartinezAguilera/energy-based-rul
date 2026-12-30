@@ -1,14 +1,15 @@
-"""Healthy-state calibration frozen as arrays, so it can be applied to ONE new engine.
+"""Healthy-state calibration frozen as arrays, so it can be applied to ONE new unit.
 
-``energy_rul.data.preprocess`` computes the same transformation, but only for the official
-train/test files and without returning the whitening matrices. This module re-implements
-exactly the same steps (Sec. 3.3.1-3.3.2 of the thesis) and stores the result:
+``energy_rul.data.preprocess`` computes the same transformation, but only for the files of the
+thesis and without returning the whitening matrices. This module does exactly the same steps
+(Sec. 3.3.1-3.3.2 of the thesis) for any conditions and sensors, and stores the result:
 
-  regime   : the three operating settings rounded (altitude to 1 kft, Mach to 0.01, TRA to 1);
+  regime   : the operating conditions rounded to the decimals given by the SystemSpec;
   z        : (s - mean_healthy[regime]) / std_healthy[regime];
   v        : z @ R^{-1/2}  (ZCA-cor whitening with the healthy correlation matrix of the regime).
 
-The export script checks that ``transform`` reproduces ``preprocess`` on the test set.
+It needs conditions that take a few discrete values. A healthy state that depends on continuous
+conditions only has to offer the same ``sensors`` and ``transform`` to be used in its place.
 """
 
 from __future__ import annotations
@@ -19,41 +20,54 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-OP_COLUMNS = ["op1", "op2", "op3"]
-ROUNDING = (0, 2, 0)  # decimals used by energy_rul.data.assign_regime
+EPS_EIGENVALUE = 1e-6  # relative floor for the eigenvalues in the whitening (thesis value)
 
 
 class UnknownRegimeError(ValueError):
-    """The operating settings do not match any regime seen in training."""
+    """The operating conditions do not match any regime seen in training."""
 
 
-def regime_keys(df: pd.DataFrame) -> np.ndarray:
-    return np.column_stack([df[c].round(d).to_numpy(float) for c, d in zip(OP_COLUMNS, ROUNDING, strict=True)])
+def regime_keys(df: pd.DataFrame, conditions: dict[str, int]) -> np.ndarray:
+    if not conditions:  # a system that always works at the same point
+        return np.empty((len(df), 0))
+    return np.column_stack([df[c].round(d).to_numpy(float) for c, d in conditions.items()])
 
 
 @dataclass
-class Calibration:
+class RegimeCalibration:
+    conditions: dict[str, int]  # name -> decimals
     sensors: list[str]
-    regimes: np.ndarray  # (R, 3) rounded operating settings, in the order of energy_rul
+    regimes: np.ndarray  # (R, C) rounded operating conditions, sorted
     mean: np.ndarray  # (R, D)
     std: np.ndarray  # (R, D)
     whitening: np.ndarray  # (R, D, D)  R^{-1/2}
 
     # ------------------------------------------------------------------ fitting
     @classmethod
-    def fit(cls, train: pd.DataFrame, sensors: list[str], healthy_cycles: int, eps_eigenvalue: float) -> Calibration:
+    def fit(
+        cls,
+        train: pd.DataFrame,
+        conditions: dict[str, int],
+        sensors: list[str],
+        healthy_cycles: int,
+        eps_eigenvalue: float = EPS_EIGENVALUE,
+    ) -> RegimeCalibration:
         """Same statistics as ``energy_rul.data.preprocess`` (first ``healthy_cycles`` of every
-        training engine, per regime)."""
-        keys = regime_keys(train)
+        training unit, per regime).
+
+        The arrays are kept in column order, as pandas gives them to ``energy_rul``: the order of
+        the sums changes the last decimals (1e-11), and the training of the GB-RBM amplifies that
+        until it ends in a different optimum. This way it reproduces the thesis bit by bit."""
+        keys = regime_keys(train, conditions)
         regimes = np.array(sorted({tuple(k) for k in keys}))
-        codes = cls._codes(keys, regimes)
+        codes = cls._codes(keys, regimes, conditions)
         healthy = (train["cycle"] <= healthy_cycles).to_numpy()
         X = train[sensors].to_numpy(float)
         D = len(sensors)
         mean, std = np.zeros((len(regimes), D)), np.zeros((len(regimes), D))
         whitening = np.zeros((len(regimes), D, D))
         for r in range(len(regimes)):
-            ref = X[healthy & (codes == r)]
+            ref = np.asfortranarray(X[healthy & (codes == r)])
             mu = ref.mean(0)
             sd = ref.std(0, ddof=1)
             sd = np.where(sd > 0, sd, 1.0)
@@ -62,23 +76,23 @@ class Calibration:
             ev_c = np.maximum(ev, eps_eigenvalue * ev.max())
             mean[r], std[r] = mu, sd
             whitening[r] = U @ np.diag(ev_c**-0.5) @ U.T
-        return cls(list(sensors), regimes, mean, std, whitening)
+        return cls(dict(conditions), list(sensors), regimes, mean, std, whitening)
 
     # ------------------------------------------------------------------ applying
     @staticmethod
-    def _codes(keys: np.ndarray, regimes: np.ndarray) -> np.ndarray:
+    def _codes(keys: np.ndarray, regimes: np.ndarray, names) -> np.ndarray:
         match = np.all(np.isclose(keys[:, None, :], regimes[None, :, :], rtol=0, atol=1e-9), axis=2)
         found = match.any(axis=1)
         if not found.all():
             bad = keys[~found][0].tolist()
             raise UnknownRegimeError(
-                f"Operating settings {bad} (rounded op1, op2, op3) do not match any regime seen in "
+                f"Operating conditions {bad} (rounded {', '.join(names)}) do not match any regime seen in "
                 f"training: {regimes.tolist()}"
             )
         return match.argmax(axis=1)
 
     def regime(self, df: pd.DataFrame) -> np.ndarray:
-        return self._codes(regime_keys(df), self.regimes)
+        return self._codes(regime_keys(df, self.conditions), self.regimes, self.conditions)
 
     def transform(self, df: pd.DataFrame) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
         """Return (regime codes, z, v) for every row of ``df``."""
@@ -87,8 +101,8 @@ class Calibration:
         z, v = np.empty_like(X), np.empty_like(X)
         for r in np.unique(codes):  # same operations, in the same order, as preprocess
             i = codes == r
-            z[i] = (X[i] - self.mean[r]) / self.std[r]
-            v[i] = z[i] @ self.whitening[r]
+            zi = (np.asfortranarray(X[i]) - self.mean[r]) / self.std[r]
+            z[i], v[i] = zi, zi @ self.whitening[r]
         return codes, z, v
 
     # ------------------------------------------------------------------ I/O
@@ -103,6 +117,6 @@ class Calibration:
         )
 
     @classmethod
-    def load(cls, path: Path) -> Calibration:
+    def load(cls, path: Path, conditions: dict[str, int]) -> RegimeCalibration:
         P = np.load(path)
-        return cls([str(s) for s in P["sensors"]], P["regimes"], P["mean"], P["std"], P["whitening"])
+        return cls(dict(conditions), [str(s) for s in P["sensors"]], P["regimes"], P["mean"], P["std"], P["whitening"])

@@ -5,7 +5,7 @@
 
 Three ways to build a 90 % interval around the same point model are compared:
   constant  : one pair of error quantiles for every prediction;
-  by_band   : one pair per band of predicted RUL (rul_service.intervals, the one served);
+  by_band   : one pair per band of predicted RUL (rul_core.intervals, the one served);
   cqr       : two extra gradient-boosting models for the 5 % and 95 % quantiles, then calibrated
               (conformalized quantile regression, Romano, Patterson and Candes, 2019).
 Both the hybrid model and the harmonic control (M = 0) of the thesis are evaluated.
@@ -36,14 +36,14 @@ from energy_rul.data import preprocess  # noqa: E402
 from energy_rul.physics import columns_for  # noqa: E402
 from energy_rul.pipeline import final_model, physics_channel  # noqa: E402
 from energy_rul.regression import cross_validation, new_regressor, target  # noqa: E402
-from rul_service.intervals import BANDS, IntervalCalibration, calibration_rows, fold_of_engine  # noqa: E402
+from rul_core.intervals import IntervalCalibration, calibration_rows, fold_of_unit  # noqa: E402
 
 ALPHA = 0.10
 SEED = 0
 CAP = CFG["RUL_MAX"]
 MODELS = {"hybrid": "hybrid", "control_harmonic": "harmonic control"}
 METHODS = ("constant", "by_band", "cqr")
-EDGES = {"constant": (0.0, CAP), "by_band": BANDS, "cqr": (0.0, CAP)}
+EDGES = {"constant": (0.0, CAP), "by_band": None, "cqr": (0.0, CAP)}
 TRUE_BANDS = [0, 25, 50, 75, 100, 125, np.inf]
 
 
@@ -112,8 +112,8 @@ def evaluate(ds):
     tr, te = c["feat_tr"], c["feat_te"]
     last = te.loc[te.groupby("engine")["cycle"].idxmax()]
     y_tr, y_te = target(tr["RUL"]), target(last["RUL"])
-    fold = fold_of_engine(tr["engine"])
-    used = calibration_rows(tr)
+    fold = fold_of_unit(tr["engine"])
+    used = calibration_rows(tr["engine"])
 
     train_rows, test_rows, cases = [], [], []
     for config, name in MODELS.items():

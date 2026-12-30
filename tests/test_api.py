@@ -48,9 +48,9 @@ def test_predict_with_trajectory(client):
     assert all(out["trajectory"][-1][k] == out[k] for k in ("rul", "rul_low", "rul_high"))
 
 
-def test_unused_sensors_are_optional(client, bundle):
+def test_unused_sensors_are_optional(client, model):
     body = load_example(3)
-    unused = {f"s{i}" for i in range(1, 22)} - set(bundle.sensors)
+    unused = {f"s{i}" for i in range(1, 22)} - set(model.spec.sensors)
     body["cycles"] = [{k: v for k, v in c.items() if k not in unused} for c in body["cycles"]]
     assert client.post("/predict", json=body).status_code == 200
 
@@ -61,6 +61,8 @@ def test_unused_sensors_are_optional(client, bundle):
         lambda b: b["cycles"][:5],  # too short
         lambda b: [{k: v for k, v in c.items() if k != "s2"} for c in b["cycles"]],  # required sensor missing
         lambda b: [c | {"op3": 60.0} for c in b["cycles"]],  # unknown operating regime
+        lambda b: [c | {"s2": "abc"} for c in b["cycles"]],  # not a number
+        lambda b: [c | {"s2": None} for c in b["cycles"]],  # empty
     ],
 )
 def test_invalid_history_gives_422(client, mutate):
