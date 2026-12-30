@@ -1,0 +1,9 @@
+# Everything stays out of the build context except what the Dockerfile copies.
+*
+!requirements.txt
+!requirements-api.txt
+!src
+!models
+!examples
+**/__pycache__
+**/*.py[cod]

@@ -2,7 +2,7 @@
 
 **Gaussian-Bernoulli Restricted Boltzmann Machines, exact maximum likelihood and statistical physics for prognostics on NASA C-MAPSS.**
 
-![Python](https://img.shields.io/badge/python-3.10%2B-blue) ![License: MIT](https://img.shields.io/badge/license-MIT-green) ![Dependencies](https://img.shields.io/badge/deps-numpy%20%7C%20scipy%20%7C%20scikit--learn-lightgrey)
+[![CI](https://github.com/DanielMartinezAguilera/energy-based-rul/actions/workflows/ci.yml/badge.svg)](https://github.com/DanielMartinezAguilera/energy-based-rul/actions/workflows/ci.yml) ![Python](https://img.shields.io/badge/python-3.10%2B-blue) ![License: MIT](https://img.shields.io/badge/license-MIT-green) ![Dependencies](https://img.shields.io/badge/deps-numpy%20%7C%20scipy%20%7C%20scikit--learn-lightgrey)
 
 This repository contains the code and the thesis of my Master's thesis in data science. The question it asks is whether an energy-based generative model can give a **physically interpretable** health indicator and an **early-warning criterion** for turbofan engine degradation, and how much it really adds to remaining-useful-life (RUL) prediction.
 
@@ -98,8 +98,11 @@ energy-based-rul/
 ├── scripts/
 │   ├── download_data.py         # fetches C-MAPSS into data/CMaps/
 │   ├── export_model.py          # trains once and freezes the model for the API
+│   ├── smoke_test.py            # checks a running API with a real prediction
 │   ├── reproduce.py             # runs the whole study (no install needed)
 │   └── supplementary_analyses.py
+├── Dockerfile             # image of the API
+├── .github/workflows/     # CI: lint, tests and Docker image on every pull request
 ├── data/README.md         # dataset description (data are not committed)
 ├── figures/               # figures used in this README
 ├── reference_results/     # metrics produced by the reference run
@@ -159,6 +162,19 @@ uvicorn rul_service.api:app --app-dir src
 | `GET /health` | liveness check and model version |
 | `GET /model/info` | sensors, GB-RBM and regressor settings, test metrics, library versions |
 | `POST /predict` | whole sensor history of one engine → RUL, Health Indicator, λ_min and instability alarm (optionally per cycle) |
+
+**With Docker**, nothing else needs to be installed:
+
+```bash
+docker build -t energy-rul-api .
+docker run --rm -p 8080:8080 energy-rul-api
+# open http://127.0.0.1:8080/docs, or check a real prediction from another terminal:
+python scripts/smoke_test.py http://127.0.0.1:8080
+```
+
+The image runs as a non-root user, listens on `$PORT` (8080 by default) and reports itself as healthy only when the model is loaded.
+
+**Continuous integration.** GitHub Actions runs on every pull request and on every change to `main`. It lints the service, runs all the tests with the NASA data, builds the image and checks a real prediction against the running container.
 
 **Guarantees, checked by the tests (`pytest`):**
 
