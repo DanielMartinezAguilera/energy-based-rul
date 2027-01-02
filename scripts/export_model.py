@@ -2,6 +2,7 @@
 
     python scripts/export_model.py                 # FD001, seed 0 -> models/FD001/
     python scripts/export_model.py --dataset FD003
+    python scripts/export_model.py --intervals-only    # recalibrate the intervals of a saved model
 
 It follows the thesis procedure step by step and uses its code (energy_rul) unchanged:
   1. healthy-state calibration and whitening (preprocess);
@@ -9,6 +10,9 @@ It follows the thesis procedure step by step and uses its code (energy_rul) unch
      (Table "Chosen models"; pass --select to rerun the selection, which takes much longer);
   3. regressor hyperparameters of the hybrid model by grouped cross-validation on train;
   4. hybrid regressor fitted on all of train and evaluated on the official test set.
+
+Then it adds the RUL prediction intervals (not in the thesis, see rul_service/intervals.py),
+calibrated by cross-validation on train. They do not change the predicted RUL.
 
 Before saving, two self-checks must pass, otherwise nothing is written:
   * the frozen calibration reproduces the whitened test data of ``preprocess``;
@@ -38,13 +42,37 @@ from energy_rul.physics import columns_for  # noqa: E402
 from energy_rul.pipeline import physics_channel, rbm_data  # noqa: E402
 from energy_rul.regression import cross_validation, fit_and_evaluate  # noqa: E402
 from rul_service import __version__  # noqa: E402
-from rul_service.bundle import FEATURE_SETTINGS, ModelBundle  # noqa: E402
+from rul_service.bundle import FEATURE_SETTINGS, FILES, ModelBundle, load_rbm, sha256  # noqa: E402
 from rul_service.calibration import Calibration  # noqa: E402
+from rul_service.intervals import calibrate_intervals  # noqa: E402
 from rul_service.predictor import Predictor  # noqa: E402
 
 # (M, lambda) chosen in the thesis by exact validation NLL + one-standard-error rule (seed 0).
 THESIS_SELECTION = {"FD001": (8, 1e-2), "FD002": (20, 1e-4), "FD003": (12, 1e-3), "FD004": (20, 1e-4)}
+INTERVAL_ALPHA = 0.10  # 90 % intervals
 assert CONFIGS[-1] == "hybrid"
+
+
+def interval_metadata(intervals):
+    return {"level": intervals.level, "calibrated_on": "train, out-of-fold predictions grouped by engine"}
+
+
+def recalibrate(folder):
+    """Refit only intervals.json of a saved model. The other files are left as they are."""
+    metadata = json.loads((folder / "metadata.json").read_text(encoding="utf-8"))
+    ds, seed, reg = metadata["dataset"], metadata["seed"], metadata["regressor"]
+    df_tr, df_te, S, _, _ = preprocess(ds, CFG["HEALTHY_CYCLES"])
+    feat = physics_channel(load_rbm(folder / "gbrbm.npz"), df_tr, df_te, S)["feat_tr"]
+    params = {k: reg[k] for k in ("learning_rate", "min_samples_leaf")}
+    intervals = calibrate_intervals(feat, reg["features"], params, seed, INTERVAL_ALPHA)
+    intervals.save(folder / "intervals.json")
+    metadata["model_version"] = metadata["model_version"].removesuffix("-pi90") + "-pi90"
+    metadata["service_version"] = __version__
+    metadata["intervals"] = interval_metadata(intervals)
+    metadata["sha256"] = {f: sha256(folder / f) for f in FILES}
+    (folder / "metadata.json").write_text(json.dumps(metadata, indent=2, ensure_ascii=False), encoding="utf-8")
+    print(f"Intervals of {metadata['model_version']} saved to {folder}")
+    print(json.dumps(intervals.summary(), indent=2))
 
 
 def main():
@@ -55,9 +83,12 @@ def main():
     ap.add_argument(
         "--select", action="store_true", help="rerun the (M, lambda) selection instead of using the thesis values"
     )
+    ap.add_argument("--intervals-only", action="store_true", help="only recalibrate the intervals of a saved model")
     a = ap.parse_args()
     ds, seed = a.dataset, a.seed
     out = a.out or ROOT / "models" / ds
+    if a.intervals_only:
+        return recalibrate(out)
 
     print(f"[1/5] Calibration ({ds})")
     df_tr, df_te, S, _, info = preprocess(ds, CFG["HEALTHY_CYCLES"])
@@ -103,8 +134,11 @@ def main():
     if ref_rmse is not None:
         print(f"      reference run of the thesis (seed {seed}): {ref_rmse:.4f}")
 
+    print(f"      calibrating {100 * (1 - INTERVAL_ALPHA):.0f} % intervals by cross-validation on train")
+    intervals = calibrate_intervals(c["feat_tr"], cols, params, seed, INTERVAL_ALPHA)
+
     print("[5/5] Self-check: serving code, one engine at a time")
-    bundle = ModelBundle(calibration, mod, r["model"], {"settings": {k: CFG[k] for k in FEATURE_SETTINGS}})
+    bundle = ModelBundle(calibration, mod, r["model"], intervals, {"settings": {k: CFG[k] for k in FEATURE_SETTINGS}})
     predictor = Predictor(bundle)
     served = np.array([predictor.predict(e).rul for _, e in raw_te.groupby("engine")])
     err_pred = float(np.abs(served - r["pred"]).max())
@@ -113,7 +147,7 @@ def main():
         sys.exit("Serving code does not reproduce the thesis evaluation: aborting")
 
     metadata = {
-        "model_version": f"{ds.lower()}-seed{seed}-{dt.date.today():%Y%m%d}",
+        "model_version": f"{ds.lower()}-seed{seed}-{dt.date.today():%Y%m%d}-pi90",
         "dataset": ds,
         "seed": seed,
         "created_utc": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"),
@@ -136,6 +170,7 @@ def main():
             **params,
             "cv_grid": grid,
         },
+        "intervals": interval_metadata(intervals),
         "settings": {k: CFG[k] for k in FEATURE_SETTINGS},
         "test_metrics": {
             "capped": r["capped"],

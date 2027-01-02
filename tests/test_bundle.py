@@ -23,9 +23,10 @@ def test_metadata_is_complete(bundle):
     assert m["self_checks"]["max_abs_error_served_rul"] == 0
 
 
-def test_corrupted_file_is_refused(copy):
-    p = copy / "gbrbm.npz"
-    p.write_bytes(p.read_bytes() + b"x")
+@pytest.mark.parametrize("file", ["gbrbm.npz", "intervals.json"])
+def test_corrupted_file_is_refused(copy, file):
+    p = copy / file
+    p.write_bytes(p.read_bytes() + b" ")
     with pytest.raises(BundleError, match="Checksum"):
         ModelBundle.load(copy)
 

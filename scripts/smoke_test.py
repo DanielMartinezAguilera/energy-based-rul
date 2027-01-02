@@ -46,10 +46,16 @@ def main():
     body = json.loads((ROOT / "examples" / f"fd001_test_engine_{ENGINE:03d}.json").read_text(encoding="utf-8"))
     with open(ROOT / "models" / "FD001" / "test_predictions.csv", encoding="utf-8") as f:
         expected = next(float(row["rul_pred"]) for row in csv.DictReader(f) if int(row["engine"]) == ENGINE)
-    got = call(f"{base}/predict", body)["rul"]
+    answer = call(f"{base}/predict", body)
+    got, low, high = answer["rul"], answer["rul_low"], answer["rul_high"]
     if abs(got - expected) > 1e-6:
         sys.exit(f"FAILED: engine {ENGINE} gives RUL {got}, the thesis gives {expected}")
-    print(f"OK: model {health['model_version']}, engine {ENGINE}, RUL {got:.2f} cycles (same as the thesis)")
+    if not 0 <= low <= got <= high <= 125:
+        sys.exit(f"FAILED: engine {ENGINE} gives RUL {got} outside its interval [{low}, {high}]")
+    print(
+        f"OK: model {health['model_version']}, engine {ENGINE}, RUL {got:.2f} cycles (same as the thesis), "
+        f"interval [{low:.1f}, {high:.1f}]"
+    )
 
 
 if __name__ == "__main__":

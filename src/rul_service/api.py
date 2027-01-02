@@ -49,8 +49,8 @@ async def lifespan(app: FastAPI):
 app = FastAPI(
     title="Turbofan RUL API",
     version=__version__,
-    description="Remaining useful life, health indicator and early-warning alarm for turbofan engines "
-    "(NASA C-MAPSS FD001), served from the energy-based model of my Master's thesis "
+    description="Remaining useful life with a prediction interval, health indicator and early-warning alarm "
+    "for turbofan engines (NASA C-MAPSS FD001), served from the energy-based model of my Master's thesis "
     "(Gaussian-Bernoulli RBM + gradient boosting).",
     lifespan=lifespan,
 )
@@ -110,6 +110,7 @@ def model_info():
         rul_max=p.rul_max,
         gbrbm=m["gbrbm"],
         regressor={k: v for k, v in m["regressor"].items() if k != "cv_grid"},
+        intervals=p.bundle.intervals.summary(),
         test_metrics=m["test_metrics"],
         versions=m["versions"],
     )

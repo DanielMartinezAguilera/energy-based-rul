@@ -4,6 +4,7 @@ models/FD001/
   calibration.npz   healthy-state calibration (regimes, means, stds, whitening matrices)
   gbrbm.npz         GB-RBM parameters W, a, b
   regressor.joblib  hybrid gradient-boosting regressor (scikit-learn)
+  intervals.json    limits of the RUL prediction intervals, by band of predicted RUL
   metadata.json     settings, hyperparameters, metrics, library versions and SHA-256 checksums
 
 Loading checks the checksums (a corrupted or swapped file is refused) and warns when the
@@ -27,10 +28,11 @@ from energy_rul.config import CFG
 from energy_rul.gbrbm import GBRBM
 
 from .calibration import Calibration
+from .intervals import IntervalCalibration
 
 log = logging.getLogger(__name__)
 
-FILES = ("calibration.npz", "gbrbm.npz", "regressor.joblib")
+FILES = ("calibration.npz", "gbrbm.npz", "regressor.joblib", "intervals.json")
 # Settings of the thesis that the features depend on: they are stored with the model and
 # must match the installed energy_rul configuration.
 FEATURE_SETTINGS = ("HEALTHY_CYCLES", "REFERENCE_CYCLES", "SPAN_EWMA", "SLOPE_WINDOW", "ALARM_PERSISTENCE", "RUL_MAX")
@@ -61,6 +63,7 @@ class ModelBundle:
     calibration: Calibration
     rbm: GBRBM
     regressor: object
+    intervals: IntervalCalibration
     metadata: dict = field(default_factory=dict)
 
     @property
@@ -77,6 +80,7 @@ class ModelBundle:
         self.calibration.save(folder / "calibration.npz")
         self.rbm_save(folder / "gbrbm.npz")
         joblib.dump(self.regressor, folder / "regressor.joblib", compress=3)
+        self.intervals.save(folder / "intervals.json")
         metadata = dict(metadata)
         metadata["sha256"] = {f: sha256(folder / f) for f in FILES}
         (folder / "metadata.json").write_text(json.dumps(metadata, indent=2, ensure_ascii=False), encoding="utf-8")
@@ -111,6 +115,7 @@ class ModelBundle:
             Calibration.load(folder / "calibration.npz"),
             load_rbm(folder / "gbrbm.npz"),
             joblib.load(folder / "regressor.joblib"),
+            IntervalCalibration.load(folder / "intervals.json"),
             metadata,
         )
         log.info("Loaded model %s (%s, M=%s)", metadata["model_version"], metadata["dataset"], metadata["gbrbm"]["M"])

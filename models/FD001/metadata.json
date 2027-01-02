@@ -1,9 +1,9 @@
 {
-  "model_version": "fd001-seed0-20261206",
+  "model_version": "fd001-seed0-20261206-pi90",
   "dataset": "FD001",
   "seed": 0,
   "created_utc": "2026-12-06T20:53:49+00:00",
-  "service_version": "0.1.0",
+  "service_version": "0.2.0",
   "sensors": [
     "s2",
     "s3",
@@ -125,6 +125,11 @@
   "sha256": {
     "calibration.npz": "41152e718681a1ad884f71717375da3c075021fdeccab9608099511b8b3a7abc",
     "gbrbm.npz": "4bd2ad94ed327b0066b39ade32d3a56590539b02fba8ce91369902342a19c0e8",
-    "regressor.joblib": "8eba50f1d14d227da4107315600d633883c608c2d00122fa31d27768b6b8c16d"
+    "regressor.joblib": "8eba50f1d14d227da4107315600d633883c608c2d00122fa31d27768b6b8c16d",
+    "intervals.json": "9cc4eb9ee127f1569e943f4799467c334e8d73f224b08685c76dff82ef56abcc"
+  },
+  "intervals": {
+    "level": 0.9,
+    "calibrated_on": "train, out-of-fold predictions grouped by engine"
   }
 }

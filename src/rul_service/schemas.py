@@ -49,6 +49,8 @@ class PredictRequest(BaseModel):
 class TrajectoryPoint(BaseModel):
     cycle: int
     rul: float
+    rul_low: float
+    rul_high: float
     health_indicator: float
     lambda_min: float
 
@@ -57,6 +59,9 @@ class PredictResponse(BaseModel):
     engine_id: str | None
     model_version: str
     rul: float = Field(description="Predicted remaining useful life at the last cycle, in cycles (capped at 125)")
+    rul_low: float = Field(description="Lower limit of the prediction interval, in cycles")
+    rul_high: float = Field(description="Upper limit of the prediction interval; 125 means '125 cycles or more'")
+    interval_level: float = Field(description="Requested coverage of the interval, on average over engines")
     last_cycle: int
     health_indicator: float = Field(description="Free-energy increase HI = F(v_t) - F(v_0); grows with degradation")
     lambda_min: float = Field(description="Minimum curvature of the free energy; <= 0 means an unstable state")
@@ -80,5 +85,6 @@ class ModelInfo(BaseModel):
     rul_max: int
     gbrbm: dict
     regressor: dict
+    intervals: dict
     test_metrics: dict
     versions: dict
