@@ -1,8 +1,3 @@
-"""Production serving layer for the thesis model (energy_rul).
+"""REST API that serves a model saved by ``rul_core``. It does not know which system it is."""
 
-The research code in ``energy_rul`` is used as a library and is never modified: this package
-only freezes a trained model into versioned artifacts and serves predictions for one engine
-at a time.
-"""
-
-__version__ = "0.2.0"
+__version__ = "0.3.0"

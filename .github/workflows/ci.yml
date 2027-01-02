@@ -30,10 +30,10 @@ jobs:
       # The thesis code (src/energy_rul) is kept as it was submitted, so it is not linted.
       - name: Lint
         run: |
-          ruff check src/rul_service tests scripts/export_model.py scripts/evaluate_intervals.py scripts/smoke_test.py
-          ruff format --check src/rul_service tests scripts/export_model.py scripts/evaluate_intervals.py scripts/smoke_test.py
+          ruff check src/rul_core src/rul_adapters src/rul_service tests scripts/export_model.py scripts/evaluate_intervals.py scripts/smoke_test.py
+          ruff format --check src/rul_core src/rul_adapters src/rul_service tests scripts/export_model.py scripts/evaluate_intervals.py scripts/smoke_test.py
 
-      # Without the NASA data the two parity tests would be skipped.
+      # Without the NASA data the parity tests would be skipped.
       - uses: actions/cache@v6
         id: cmapss
         with:

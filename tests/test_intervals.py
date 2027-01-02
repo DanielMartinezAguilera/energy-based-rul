@@ -5,7 +5,7 @@ import pandas as pd
 import pytest
 from conftest import example_history
 
-from rul_service.intervals import IntervalCalibration, calibration_rows, fold_of_engine, grouped_upper_quantile
+from rul_core.intervals import IntervalCalibration, calibration_rows, fold_of_unit, grouped_upper_quantile
 
 
 def test_one_cycle_per_engine_is_standard_conformal():
@@ -54,17 +54,17 @@ def test_limits_stay_in_range_and_contain_the_prediction():
 
 def test_folds_and_calibration_rows_work_by_engine():
     feat = pd.DataFrame({"engine": np.repeat(np.arange(10), 40), "cycle": np.tile(np.arange(1, 41), 10)})
-    fold = pd.Series(fold_of_engine(feat["engine"]))
+    fold = pd.Series(fold_of_unit(feat["engine"]))
     assert fold.groupby(feat["engine"]).nunique().eq(1).all()
     assert fold.nunique() == 5
-    assert feat[calibration_rows(feat)].groupby("engine")["cycle"].min().eq(11).all()
+    assert feat[calibration_rows(feat["engine"])].groupby("engine")["cycle"].min().eq(11).all()
 
 
-def test_save_and_load(bundle, tmp_path):
-    bundle.intervals.save(tmp_path / "i.json")
+def test_save_and_load(model, tmp_path):
+    model.intervals.save(tmp_path / "i.json")
     again = IntervalCalibration.load(tmp_path / "i.json")
     x = np.linspace(0, 125, 50)
-    np.testing.assert_array_equal(again.predict(x), bundle.intervals.predict(x))
+    np.testing.assert_array_equal(again.predict(x), model.intervals.predict(x))
 
 
 @pytest.mark.parametrize("engine", [1, 3, 31])

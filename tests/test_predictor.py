@@ -4,7 +4,7 @@ import numpy as np
 import pytest
 from conftest import example_history
 
-from rul_service.predictor import InvalidHistoryError
+from rul_core.predictor import InvalidHistoryError
 
 
 @pytest.mark.parametrize("engine", [1, 3, 31])

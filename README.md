@@ -121,10 +121,19 @@ energy-based-rul/
 │   ├── pipeline.py        # full study of one subset
 │   ├── report.py          # global summary and self-contained HTML report
 │   └── cli.py             # command-line interface
-├── src/rul_service/       # production layer: frozen calibration, prediction intervals, predictor, FastAPI app
+├── src/rul_core/          # production core: units, cycles, conditions and sensors; no dataset names
+│   ├── spec.py            # SystemSpec: description of the monitored system
+│   ├── healthy.py         # healthy-state calibration
+│   ├── features.py        # features, through the thesis functions
+│   ├── training.py        # training procedure of the thesis, for any system
+│   ├── intervals.py       # prediction intervals
+│   ├── model.py           # versioned model on disk, with checksums
+│   └── predictor.py       # prediction for one unit
+├── src/rul_adapters/      # one module per data source (today: C-MAPSS)
+├── src/rul_service/       # FastAPI app: serves whichever saved model it is given
 ├── models/FD001/          # frozen model served by the API (versioned, with checksums)
 ├── examples/              # three FD001 test engines as ready-to-send API requests
-├── tests/                 # pytest: parity with the thesis, causality, API contract
+├── tests/                 # pytest: parity with the thesis, causality, API contract, a second system
 ├── scripts/
 │   ├── download_data.py         # fetches C-MAPSS into data/CMaps/
 │   ├── export_model.py          # trains once and freezes the model for the API
@@ -179,7 +188,17 @@ You can run the subsets in parallel, one per terminal with `--datasets FDxxx`, a
 
 ## Production service (API)
 
-The thesis model is also served as a REST API (`src/rul_service/`). It uses the research code above as a library, unchanged, so the served model computes exactly what the thesis evaluated.
+The thesis model is also served as a REST API. It uses the research code above as a library, unchanged, so the served model computes exactly what the thesis evaluated.
+
+The production code has three layers, so that a new dataset or failure mode does not touch the model:
+
+| Layer | What it knows | To add a new system |
+|---|---|---|
+| `rul_adapters` | file formats, names of conditions and sensors | write one module |
+| `rul_core` | units, cycles, conditions, sensors | nothing |
+| `rul_service` | HTTP | nothing: set `MODEL_DIR` to the new model |
+
+A test trains, saves and serves an invented pump with its own sensors to prove it. The core still assumes that the operating conditions take a few discrete values, as in C-MAPSS.
 
 ```bash
 pip install -r requirements-dev.txt
@@ -205,13 +224,13 @@ python scripts/smoke_test.py http://127.0.0.1:8080
 
 The image runs as a non-root user, listens on `$PORT` (8080 by default) and reports itself as healthy only when the model is loaded.
 
-**Continuous integration.** GitHub Actions runs on every pull request and on every change to `main`. It lints the service, runs all the tests with the NASA data, builds the image and checks a real prediction against the running container.
+**Continuous integration.** GitHub Actions runs on every pull request and on every change to `main`. It lints the production code, runs all the tests with the NASA data, builds the image and checks a real prediction against the running container.
 
 **Guarantees, checked by the tests (`pytest`):**
 
 - **Parity with the thesis.** Serving the 100 FD001 test engines one at a time gives a test RMSE of **10.67**, identical to the reference run (seed 0) in `reference_results/`. `scripts/export_model.py` refuses to save a model that does not reproduce it.
 - **Causality.** The prediction at cycle *t* only uses cycles ≤ *t*: truncating the history gives the same value, so the model can be used online as new cycles arrive.
-- **Versioned, tamper-evident model.** `models/FD001/metadata.json` records the hyperparameters, metrics, library versions and SHA-256 checksums of every artifact; a corrupted or mismatched file is refused at startup.
+- **Versioned, tamper-evident model.** `models/FD001/system.json` describes the system and the feature settings, and `metadata.json` records the hyperparameters, metrics, library versions and SHA-256 checksums of every file; a corrupted or mismatched file is refused at startup.
 - **Input validation.** Missing sensors, gaps in the cycles, unknown operating regimes or too short histories get a clear `422` error instead of a silent wrong answer.
 
 ## Outputs

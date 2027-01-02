@@ -50,7 +50,7 @@ def main():
     got, low, high = answer["rul"], answer["rul_low"], answer["rul_high"]
     if abs(got - expected) > 1e-6:
         sys.exit(f"FAILED: engine {ENGINE} gives RUL {got}, the thesis gives {expected}")
-    if not 0 <= low <= got <= high <= 125:
+    if not 0 <= low <= got <= high <= call(f"{base}/model/info")["rul_max"]:
         sys.exit(f"FAILED: engine {ENGINE} gives RUL {got} outside its interval [{low}, {high}]")
     print(
         f"OK: model {health['model_version']}, engine {ENGINE}, RUL {got:.2f} cycles (same as the thesis), "
