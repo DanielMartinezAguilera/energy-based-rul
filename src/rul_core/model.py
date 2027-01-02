@@ -1,7 +1,7 @@
 """Versioned model: everything needed to predict, frozen on disk.
 
   system.json       names of conditions and sensors, and settings of the features (SystemSpec)
-  calibration.npz   healthy-state calibration (regimes, means, stds, whitening matrices)
+  calibration.npz   healthy-state calibration (means or polynomial, stds, whitening matrices)
   gbrbm.npz         GB-RBM parameters W, a, b
   regressor.joblib  gradient-boosting regressor (scikit-learn)
   intervals.json    limits of the RUL prediction intervals, by band of predicted RUL
@@ -26,7 +26,7 @@ import sklearn
 
 from energy_rul.gbrbm import GBRBM
 
-from .healthy import RegimeCalibration
+from .healthy import ContinuousCalibration, RegimeCalibration, load_healthy
 from .intervals import IntervalCalibration
 from .spec import SystemSpec
 
@@ -66,7 +66,7 @@ def write_metadata(folder: Path, metadata: dict) -> dict:
 @dataclass
 class Model:
     spec: SystemSpec
-    healthy: RegimeCalibration
+    healthy: RegimeCalibration | ContinuousCalibration
     rbm: GBRBM
     regressor: object
     features: list[str]  # columns of the regressor
@@ -102,7 +102,7 @@ class Model:
                 f"Regressor trained with scikit-learn {trained_with}, running {sklearn.__version__}", stacklevel=2
             )
         spec = SystemSpec.load(folder / "system.json")
-        healthy = RegimeCalibration.load(folder / "calibration.npz", spec.conditions)
+        healthy = load_healthy(folder / "calibration.npz", spec)
         if healthy.sensors != spec.sensors:
             raise ModelError("system.json and calibration.npz do not have the same sensors")
         model = cls(

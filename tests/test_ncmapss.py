@@ -70,6 +70,15 @@ def test_wear_stays_out_of_the_tables_for_training(file, tmp_path):
     assert set(WEAR) <= set(ncmapss.load_wear(tmp_path / "out", "DS01").columns)
 
 
+def test_engines_of_several_subsets_keep_their_name(file, tmp_path):
+    tables = ncmapss.summarise(file)
+    for subset in ("DS01", "DS04"):
+        ncmapss.save(tables, tmp_path / "out", subset)
+    train, test = ncmapss.load_several(tmp_path / "out", ["DS01", "DS04"])
+    assert sorted(train["unit"].unique()) == ["DS01-01", "DS01-02", "DS04-01", "DS04-02"]
+    assert sorted(test["unit"].unique()) == ["DS01-03", "DS04-03"]
+
+
 def test_facts(file):
     facts = ncmapss.check(ncmapss.summarise(file))
     assert facts["units"] == {"dev": [1, 2], "test": [3]}

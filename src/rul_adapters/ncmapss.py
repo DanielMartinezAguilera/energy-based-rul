@@ -28,6 +28,8 @@ import pandas as pd
 SQL = Path(__file__).parent / "sql"
 SPLITS = ("dev", "test")
 CONDITIONS = ["alt", "Mach", "TRA", "T2"]
+SENSORS = ["T24", "T30", "T48", "T50", "P15", "P2", "P21", "P24", "Ps30", "P40", "P50", "Nf", "Nc", "Wf"]
+HEALTHY_CYCLES = 15  # first flights of an engine, taken as healthy. The shortest life has 48
 ROWS_PER_BLOCK = 500_000
 
 
@@ -175,6 +177,15 @@ def load(folder: Path, subset: str, table: str = "flights") -> tuple[pd.DataFram
         rul = _read(Path(folder) / f"{subset}_flights.parquet")[["split", "unit", "cycle", "rul"]]
         d = d.merge(rul, on=["split", "unit", "cycle"], validate="many_to_one")
     return tuple(d[d["split"] == s].drop(columns="split").reset_index(drop=True) for s in SPLITS)
+
+
+def load_several(folder: Path, subsets: list[str], table: str = "minutes") -> tuple[pd.DataFrame, pd.DataFrame]:
+    """(train, test) of several subsets together. ``unit`` becomes, for example, "DS01-07"."""
+    parts = [load(folder, s, table) for s in subsets]
+    for subset, both in zip(subsets, parts, strict=True):
+        for d in both:
+            d["unit"] = f"{subset}-" + d["unit"].astype(str).str.zfill(2)
+    return tuple(pd.concat(p, ignore_index=True) for p in zip(*parts, strict=True))
 
 
 def load_wear(folder: Path, subset: str) -> pd.DataFrame:

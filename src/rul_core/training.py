@@ -20,7 +20,7 @@ from energy_rul.gbrbm import train_ml
 from energy_rul.regression import metrics_
 
 from .features import compute_features
-from .healthy import RegimeCalibration, regime_keys
+from .healthy import fit_healthy, regime_keys
 from .intervals import IntervalCalibration, calibration_rows, fold_of_unit
 from .model import Model
 from .spec import SystemSpec
@@ -35,7 +35,8 @@ CUTS_PER_UNIT = CFG["CUTS_PER_ENGINE"]
 
 def select_sensors(train: pd.DataFrame, spec: SystemSpec) -> list[str]:
     """Drop the sensors that do not move inside the operating regimes."""
-    regime = pd.MultiIndex.from_arrays(regime_keys(train, spec.conditions).T) if spec.conditions else None
+    discrete = spec.conditions and not spec.continuous
+    regime = pd.MultiIndex.from_arrays(regime_keys(train, spec.conditions).T) if discrete else None
     code = regime.factorize()[0] if regime is not None else np.zeros(len(train), int)
     std = train.groupby(code)[spec.sensors].std().mean()
     return [s for s in spec.sensors if std[s] > MIN_SENSOR_STD]
@@ -95,11 +96,12 @@ def fit_model(
     """``train`` holds complete lives (table format of the package, with ``rul``)."""
     train = train.sort_values(["unit", "cycle"]).reset_index(drop=True)
     spec = replace(spec, sensors=select_sensors(train, spec))
-    healthy = RegimeCalibration.fit(train, spec.conditions, spec.sensors, spec.healthy_cycles)
-    log(f"Healthy state: {len(healthy.regimes)} regime(s), {len(spec.sensors)} sensors")
+    healthy = fit_healthy(train, spec)
+    how = f"polynomial of degree {healthy.degree}" if spec.continuous else f"{len(healthy.regimes)} regime(s)"
+    log(f"Healthy state: {how}, {len(spec.sensors)} sensors")
 
     _, _, v = healthy.transform(train)
-    held_out = split_units(train["unit"], seed)
+    held_out = split_units(spec.one_row_per_cycle(train)["unit"], seed)
     fit_v, stop_v = (np.asfortranarray(v[i]) for i in (~held_out, held_out))  # see RegimeCalibration.fit
     rbm, _, info = train_ml(fit_v, stop_v, M, l2, seed)
     log(f"GB-RBM: M = {M}, lambda = {l2:g}, validation NLL {info['nll_val']:.4f} ({info['seconds']:.0f} s)")
