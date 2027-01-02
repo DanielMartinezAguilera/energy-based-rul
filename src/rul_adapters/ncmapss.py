@@ -149,23 +149,34 @@ def check(tables: dict[str, pd.DataFrame]) -> dict:
 
 
 def save(tables: dict[str, pd.DataFrame], folder: Path, subset: str) -> None:
+    """Parquet files written by DuckDB: no other library is needed to save or to read them."""
+    import duckdb
+
     folder = Path(folder)
     folder.mkdir(parents=True, exist_ok=True)
-    for name, table in tables.items():
-        table.to_parquet(folder / f"{subset}_{name}.parquet", index=False)
+    with duckdb.connect() as db:
+        for name, table in tables.items():
+            db.from_df(table).write_parquet(str(folder / f"{subset}_{name}.parquet"))
+
+
+def _read(path: Path) -> pd.DataFrame:
+    import duckdb
+
+    with duckdb.connect() as db:
+        return db.read_parquet(str(path)).df()
 
 
 def load(folder: Path, subset: str, table: str = "flights") -> tuple[pd.DataFrame, pd.DataFrame]:
     """(train, test) from the saved tables. Both hold complete lives, until failure."""
     if table == "wear":
         raise ValueError("The true wear is only for evaluation: read it with load_wear")
-    d = pd.read_parquet(Path(folder) / f"{subset}_{table}.parquet")
+    d = _read(Path(folder) / f"{subset}_{table}.parquet")
     if table == "minutes":
-        rul = pd.read_parquet(Path(folder) / f"{subset}_flights.parquet", columns=["split", "unit", "cycle", "rul"])
+        rul = _read(Path(folder) / f"{subset}_flights.parquet")[["split", "unit", "cycle", "rul"]]
         d = d.merge(rul, on=["split", "unit", "cycle"], validate="many_to_one")
     return tuple(d[d["split"] == s].drop(columns="split").reset_index(drop=True) for s in SPLITS)
 
 
 def load_wear(folder: Path, subset: str) -> pd.DataFrame:
     """True wear per flight. ONLY to evaluate a model that has already been trained."""
-    return pd.read_parquet(Path(folder) / f"{subset}_wear.parquet")
+    return _read(Path(folder) / f"{subset}_wear.parquet")
