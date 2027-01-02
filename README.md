@@ -129,7 +129,7 @@ energy-based-rul/
 │   ├── intervals.py       # prediction intervals
 │   ├── model.py           # versioned model on disk, with checksums
 │   └── predictor.py       # prediction for one unit
-├── src/rul_adapters/      # one module per data source (today: C-MAPSS)
+├── src/rul_adapters/      # one module per data source: C-MAPSS and N-CMAPSS (with its SQL)
 ├── src/rul_service/       # FastAPI app: serves whichever saved model it is given
 ├── models/FD001/          # frozen model served by the API (versioned, with checksums)
 ├── examples/              # three FD001 test engines as ready-to-send API requests
@@ -138,6 +138,7 @@ energy-based-rul/
 │   ├── download_data.py         # fetches C-MAPSS into data/CMaps/
 │   ├── export_model.py          # trains once and freezes the model for the API
 │   ├── evaluate_intervals.py    # coverage and width of the prediction intervals
+│   ├── summarise_ncmapss.py     # N-CMAPSS files -> one row per flight and per minute
 │   ├── smoke_test.py            # checks a running API with a real prediction
 │   ├── reproduce.py             # runs the whole study (no install needed)
 │   └── supplementary_analyses.py
@@ -233,6 +234,32 @@ The image runs as a non-root user, listens on `$PORT` (8080 by default) and repo
 - **Versioned, tamper-evident model.** `models/FD001/system.json` describes the system and the feature settings, and `metadata.json` records the hyperparameters, metrics, library versions and SHA-256 checksums of every file; a corrupted or mismatched file is refused at startup.
 - **Input validation.** Missing sensors, gaps in the cycles, unknown operating regimes or too short histories get a clear `422` error instead of a silent wrong answer.
 
+## Next dataset: N-CMAPSS
+
+*Work in progress: the data are ready, the model is not trained on them yet.*
+
+[N-CMAPSS](https://doi.org/10.3390/data6010005) simulates complete flights, second by second, until each engine fails. Its subsets wear out different modules of the engine, so they can show whether the model tells one failure from another.
+
+Each file has 2 to 4 GB. `scripts/summarise_ncmapss.py` reads it in blocks into a temporary DuckDB database and reduces it with [SQL](src/rul_adapters/sql/) to one row per flight and one per minute, in about half a minute:
+
+```bash
+pip install -r requirements-data.txt
+python scripts/summarise_ncmapss.py --data path/to/the/h5/files --subsets DS01 DS04
+```
+
+| Subset | Engines | Flights | Life (flights) | Modules that wear out |
+|---|---|---|---|---|
+| DS01 | 10 | 894 | 75–100 | high-pressure turbine |
+| DS02 | 9 | 648 | 59–89 | high- and low-pressure turbines |
+| DS03 | 15 | 1101 | 59–93 | high- and low-pressure turbines |
+| DS04 | 10 | 856 | 69–100 | fan |
+| DS05 | 10 | 818 | 65–100 | high-pressure compressor |
+| DS06 | 10 | 797 | 65–99 | low- and high-pressure compressors |
+| DS07 | 10 | 812 | 67–96 | low-pressure turbine |
+
+- **Checked against an independent summary** of the same files ([source](https://github.com/nuhasa20/final-year-project)): same flights and same RUL in every subset, and differences of at most 0.26 % in the averages of the conditions and sensors. That summary uses one reading in ten.
+- **The true wear of each module is kept apart.** The files include it because they come from a simulator, but a real engine does not measure it. It goes to its own table, which is only for evaluation, and the function that loads training data refuses to return it.
+
 ## Outputs
 
 `results/report.html` is a self-contained report with the methodology, all tables and the 27 figures of each subset plus 4 global figures, each with an explanation. Each `results/FD00X/` folder contains:
@@ -267,4 +294,4 @@ The image runs as a non-root user, listens on `$PORT` (8080 by default) and repo
 
 ## License
 
-The code is released under the [MIT License](LICENSE). The thesis documents in `thesis/` are © 2026 Daniel Martínez Aguilera. The C-MAPSS data belong to NASA and are not included, except three test engines in `examples/`, used as API examples and in the tests.
+The code is released under the [MIT License](LICENSE). The thesis documents in `thesis/` are © 2026 Daniel Martínez Aguilera. The C-MAPSS and N-CMAPSS data belong to NASA and are not included, except three C-MAPSS test engines in `examples/`, used as API examples and in the tests.
