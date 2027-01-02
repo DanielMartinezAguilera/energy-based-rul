@@ -13,22 +13,27 @@ from energy_rul.data import columns_v, columns_z
 from energy_rul.gbrbm import GBRBM
 from energy_rul.physics import _slope, build_features, columns_for, filtered_state, physical_quantities
 
-from .healthy import RegimeCalibration
+from .healthy import ContinuousCalibration, RegimeCalibration
 from .spec import SystemSpec
 
 UNIT_IN_THESIS = "engine"  # energy_rul calls the unit like this
 
 
 def compute_features(
-    table: pd.DataFrame, spec: SystemSpec, healthy: RegimeCalibration, rbm: GBRBM, config: str = "hybrid"
+    table: pd.DataFrame,
+    spec: SystemSpec,
+    healthy: RegimeCalibration | ContinuousCalibration,
+    rbm: GBRBM,
+    config: str = "hybrid",
 ) -> tuple[pd.DataFrame, list[str]]:
-    """Features of every row and the names of the columns that ``config`` uses.
+    """Features of every cycle and the names of the columns that ``config`` uses.
 
     ``table`` must be sorted by unit and cycle. ``config`` is one of the ablation settings of
     the thesis: "hybrid", "control_harmonic", "sensors_delta"...
     """
     S = healthy.sensors
     regime, z, v = healthy.transform(table)
+    table = spec.one_row_per_cycle(table)
     df = table[["unit", "cycle"]].reset_index(drop=True).rename(columns={"unit": UNIT_IN_THESIS})
     df["RUL"] = table["rul"].to_numpy(float) if "rul" in table else np.nan
     df["regime"] = regime

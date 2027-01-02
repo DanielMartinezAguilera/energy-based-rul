@@ -6,7 +6,8 @@ mean of its first ``reference_cycles`` cycles, which is why that many cycles are
 Data contract (one unit):
   * column ``cycle`` plus the conditions and sensors of the model; extra columns are ignored;
   * the history starts at cycle 1 (the first use of the unit: the reference state is built from
-    it) and has no gaps or repeated cycles;
+    it) and has no gaps. There is one row per cycle, or several readings of each cycle if the
+    conditions are continuous;
   * at least ``reference_cycles`` cycles; no missing values.
 """
 
@@ -63,12 +64,14 @@ class Predictor:
             raise InvalidHistoryError(f"Missing values or not numbers in {cols}.")
         df = df.sort_values("cycle").reset_index(drop=True)
         cycles = df["cycle"].to_numpy()
-        if len(df) < n0:
+        if self.spec.continuous:
+            cycles = np.unique(cycles)
+        if len(cycles) < n0:
             raise InvalidHistoryError(
                 f"At least {n0} cycles are needed (the reference state of the unit is "
-                f"the mean of its first {n0} cycles); got {len(df)}."
+                f"the mean of its first {n0} cycles); got {len(cycles)}."
             )
-        if not np.array_equal(cycles, np.arange(1, len(df) + 1)):
+        if not np.array_equal(cycles, np.arange(1, len(cycles) + 1)):
             raise InvalidHistoryError(
                 "Cycles must start at 1 and be consecutive with no repeats "
                 f"(got {cycles[:5].tolist()} ... {cycles[-3:].tolist()})."
