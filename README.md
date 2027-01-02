@@ -123,7 +123,7 @@ energy-based-rul/
 │   └── cli.py             # command-line interface
 ├── src/rul_core/          # production core: units, cycles, conditions and sensors; no dataset names
 │   ├── spec.py            # SystemSpec: description of the monitored system
-│   ├── healthy.py         # healthy-state calibration
+│   ├── healthy.py         # healthy state, for discrete or continuous operating conditions
 │   ├── features.py        # features, through the thesis functions
 │   ├── training.py        # training procedure of the thesis, for any system
 │   ├── intervals.py       # prediction intervals
@@ -139,6 +139,7 @@ energy-based-rul/
 │   ├── export_model.py          # trains once and freezes the model for the API
 │   ├── evaluate_intervals.py    # coverage and width of the prediction intervals
 │   ├── summarise_ncmapss.py     # N-CMAPSS files -> one row per flight and per minute
+│   ├── evaluate_healthy_state.py  # healthy state of N-CMAPSS against the flight conditions
 │   ├── smoke_test.py            # checks a running API with a real prediction
 │   ├── reproduce.py             # runs the whole study (no install needed)
 │   └── supplementary_analyses.py
@@ -199,7 +200,7 @@ The production code has three layers, so that a new dataset or failure mode does
 | `rul_core` | units, cycles, conditions, sensors | nothing |
 | `rul_service` | HTTP | nothing: set `MODEL_DIR` to the new model |
 
-A test trains, saves and serves an invented pump with its own sensors to prove it. The core still assumes that the operating conditions take a few discrete values, as in C-MAPSS.
+A test trains, saves and serves an invented pump with its own sensors to prove it. Another one does the same with an invented wind turbine whose conditions change all the time.
 
 ```bash
 pip install -r requirements-dev.txt
@@ -236,7 +237,7 @@ The image runs as a non-root user, listens on `$PORT` (8080 by default) and repo
 
 ## Next dataset: N-CMAPSS
 
-*Work in progress: the data are ready, the model is not trained on them yet.*
+*Work in progress: the data and the healthy state are ready, the RUL model is not trained on them yet.*
 
 [N-CMAPSS](https://doi.org/10.3390/data6010005) simulates complete flights, second by second, until each engine fails. Its subsets wear out different modules of the engine, so they can show whether the model tells one failure from another.
 
@@ -259,6 +260,24 @@ python scripts/summarise_ncmapss.py --data path/to/the/h5/files --subsets DS01 D
 
 - **Checked against an independent summary** of the same files ([source](https://github.com/nuhasa20/final-year-project)): same flights and same RUL in every subset, and differences of at most 0.26 % in the averages of the conditions and sensors. That summary uses one reading in ten.
 - **The true wear of each module is kept apart.** The files include it because they come from a simulator, but a real engine does not measure it. It goes to its own table, which is only for evaluation, and the function that loads training data refuses to return it.
+
+### What a healthy engine should read
+
+In C-MAPSS an engine flies at a few fixed points, so each one has its own healthy mean. In N-CMAPSS the altitude, speed, throttle and air temperature change all the time, and they move the sensors much more than the wear does. They explain 97 to 100 % of the changes of every sensor between the first flights of an engine.
+
+`rul_core/healthy.py` now learns what each sensor should read in a healthy engine at every moment, with a polynomial of the four conditions. What is left after subtracting it is the sign of wear:
+
+<p align="center"><img src="figures/ncmapss_healthy_state.png" width="95%"><br>
+<em>16 test engines that the healthy state has not seen. Top: one sensor, before and after. Bottom: what each failure does to the 14 sensors, with the engines of three more subsets.</em></p>
+
+- **It does not depend on the flight any more.** In new engines, the conditions explain at most 7 % of what is left in the first 15 flights, and most often nothing. This holds for the 16 test engines of the four single failures and for 13 engines of subsets that it never saw.
+- **Chosen on the training engines only.** The degree of the polynomial (4) comes from cross-validation by engine with the one-standard-error rule. The first 15 flights of each engine count as healthy; the health and wear labels of the simulator are not used.
+- **It works minute by minute.** Subtracting first and averaging over the flight afterwards matters, because a sensor does not follow the conditions in a straight line. Learning from flight averages instead leaves a spread between healthy flights 1.3 (T50) to 38 times (P50) larger.
+- **Each failure leaves its own mark**, but not always a single one. The fan lowers P15 and P21 in every engine; the other sensors go up or down depending on whether it loses more efficiency or more flow. The two turbines look alike, which will make them the hardest to tell apart.
+
+Two limits. The simulator has very little sensor noise, so the changes, of up to 100 healthy standard deviations, are much clearer than in a real engine. And the model refuses conditions that are more than 10 % outside the range it learnt from, because a polynomial cannot be trusted there.
+
+`python scripts/evaluate_healthy_state.py` reproduces the tables (`reference_results/healthy_state_*.csv`) and the figure.
 
 ## Outputs
 
